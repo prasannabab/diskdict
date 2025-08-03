@@ -1,5 +1,6 @@
 import os
 import shutil
+from typing import Any, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
 import cmph
@@ -20,8 +21,8 @@ class VarArray(DiskVarArray):
         if not len(data):
             return None
 
-        n = int(np.fromstring(data[:8].tostring(), dtype=np.uint64)[0])
-        s = data[8:].tostring()
+        n = int(np.frombuffer(data[:8].tobytes(), dtype=np.uint64)[0])
+        s = data[8:].tobytes()
         return n, s
 
     def _convert(self, v):
@@ -29,7 +30,7 @@ class VarArray(DiskVarArray):
             return np.array([], dtype=np.uint8)
 
         n, s = v
-        n = np.fromstring(np.uint64(n).tostring(), dtype=np.uint8)
+        n = np.frombuffer(np.uint64(n).tobytes(), dtype=np.uint8)
         s = np.array(list(s), dtype=np.uint8)
         v = np.concatenate([n, s])
         return v
@@ -85,12 +86,22 @@ class StaticStringIndexDict:
         return d, mph
 
     def get(self, k, default=None):
-        i = self._mph(k)  # FIXME: what if i is out of range?
-        n, _k = self._data[i]
-        if _k != k:
-            return None
+        try:
+            i = self._mph(k)
+            if i < 0 or i >= len(self._data):
+                return default
+            
+            result = self._data[i]
+            if result is None:
+                return default
+                
+            n, _k = result
+            if _k != k:
+                return default
 
-        return n
+            return n
+        except (IndexError, ValueError, TypeError):
+            return default
 
     def __getitem__(self, k):
         n = self.get(k)
@@ -118,5 +129,18 @@ class StaticStringIndexDict:
     def flush(self):
         self._data.flush()
 
-    def close(self):
-        self._data.close()
+    def close(self) -> None:
+        if self._data is not None:
+            self._data.close()
+            self._data = None
+
+    def __enter__(self) -> 'StaticStringIndexDict':
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> bool:
+        self.close()
+        return False
+
+    def __len__(self) -> int:
+        """Return the number of items in the dictionary."""
+        return len([1 for _ in self.items()])

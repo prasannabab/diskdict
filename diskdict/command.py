@@ -11,7 +11,7 @@ class DiskDictCommand(BaseScript):
     def interact(self):
         fpath = self.args.fpath
 
-        interact = DiskDict(fpath=fpath, log=self.log)
+        interact = DiskDict(path=fpath, log=self.log)
 
         namespace = dict(dd=interact)
         code.interact("DiskDict Console", local=namespace)
